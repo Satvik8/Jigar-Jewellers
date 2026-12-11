@@ -1,3 +1,4 @@
+<meta charset="utf-8">
 <title>Jigar Jewellers Rates</title>
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <style>
@@ -184,19 +185,18 @@ html { scroll-behavior: smooth; }
   </nav>
 
   <div id="rates" class="stack">
-  <div class="tabs" role="tablist" aria-label="Rate type">
-    <button class="tab" role="tab" id="t-gold" data-tab="gold" aria-selected="true">Gold rates</button>
-    <button class="tab" role="tab" id="t-silver" data-tab="silver" aria-selected="false">Silver rates</button>
-    <button class="tab" role="tab" id="t-coins" data-tab="coins" aria-selected="false">Coin rates</button>
-  </div>
+    <style>
+      #rateTable { min-width: 0; }
+      #rateTable th, #rateTable td { padding-left: 12px; padding-right: 12px; }
+      #rateTable td.num .p { white-space: nowrap; }
+      #rateTable td.num small { display: block; padding: 2px 8px 0; color: var(--muted); font-size: .8rem; }
+    </style>
 
-  <div class="status" id="status" data-mode="sample" aria-live="polite"><span class="dot"></span><span id="statusText">Loading rates</span></div>
+    <div class="status" id="status" data-mode="sample" aria-live="polite"><span class="dot"></span><span id="statusText">Loading rates</span></div>
 
-  <section class="summary" id="summary" aria-label="Market summary"></section>
+    <div class="tablebox"><table id="rateTable"></table></div>
 
-  <div class="tablebox"><table id="rateTable"></table></div>
-
-  <p class="note" id="note"></p>
+    <p class="note">Gold rates are per 10 grams, with the per gram rate below. Gold 916 and 750 are calculated from Gold 999 (AMD). Rates are before GST and making charges. Indicative rates, please confirm at the shop before buying.</p>
   </div>
 
   <section id="about" class="page" aria-labelledby="h-about">
@@ -307,158 +307,91 @@ html { scroll-behavior: smooth; }
 /* ---------- Settings: edit these ---------- */
 var BASE = "https://bcast.aaravbullion.in/VOTSBroadcastStreaming/Services/xml/GetLiveRateByTemplateID/";
 var CFG = {
-  // One Aarav Bullion broadcast per tab. Each line is tab-separated: id, name, rate, rate, high, low.
-  FEEDS: { gold: BASE + "aarav", silver: BASE + "aaravsilver", coins: BASE + "aaravcoins" },
-  REFRESH_MS: 2000,                 // each feed is asked again 2 seconds after its last answer
-  STALE_AFTER_MS: 15000,            // show "delayed" if a feed has not answered for this long
-  // Row ids in the broadcasts.
-  ID: {
-    XAU: 2124, GFX: 2126, GOLD_COST: 2125, GOLD999: 2148, GOLD999_RJT: 2131,
-    XAG: 2215, SFX: 2216, SILVER_COST: 2214, SILVER_30: 2171, SILVER_5: 2194,
-    C_XAU: 2209, C_XAG: 2210, C_FX: 2211
-  },
+  FEEDS: { gold: BASE + "aarav", silver: BASE + "aaravsilver" },
+  REFRESH_MS: 2000,        // each feed is asked again 2 seconds after its last answer
+  STALE_AFTER_MS: 15000,   // show "delayed" if a feed has not answered for this long
+  FLASH_MS: 2000,          // how long the green / red colour stays after a change
+  ID: { XAU: 2124, GOLD999: 2148, XAG: 2215, SILVER_COST: 2214 },
   // Rows each feed must contain for an answer to be accepted.
-  NEED: { gold: [2124, 2126, 2125, 2148], silver: [2215, 2216, 2214, 2171], coins: [2209, 2210, 2211] }
+  NEED: { gold: [2124, 2148], silver: [2215, 2214] }
 };
 
 /* ---------- State ---------- */
-// No sample figures: until a feed answers, its values show a dash.
-var state = { rows: {}, ok: { gold: 0, silver: 0, coins: 0 } };
-var prev = {};
-var tab = "gold";
+var state = { rows: {}, ok: { gold: 0, silver: 0 } };
+var memory = {};
 
 function inr(n) { return isFinite(n) ? "₹" + Math.round(n).toLocaleString("en-IN") : "—"; }
-function usd(n) { if (!isFinite(n)) return "—"; return n.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 }); }
-function num(x) { var n = parseFloat(x); return isFinite(n) ? n : NaN; }
-
-/* ---------- Pricing ---------- */
+function usd(n) { return isFinite(n) ? n.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : "—"; }
 function rate(id) { var r = state.rows[id]; return r ? r.v : NaN; }
-function label(id, fallback) { var r = state.rows[id]; return r && r.name ? r.name : fallback; }
-function dash2(n) { return isFinite(n) ? n.toFixed(2) : "—"; }
-function fx3(n) { return isFinite(n) ? n.toFixed(3) : "—"; }
-function div(a, b) { return a / b; }
 
-/* ---------- Views ---------- */
-function view() {
-  var I = CFG.ID;
-  if (tab === "gold") {
-    var g10 = rate(I.GOLD999);
-    function pur(p) { return g10 * p / 0.999; }
-    return {
-      summary: [
-        { k: "xau", h: "Gold ($)", v: rate(I.XAU), f: usd },
-        { k: "fx", h: "USD", v: rate(I.GFX), f: fx3, still: true },
-        { k: "gc", h: "Gold cost", v: rate(I.GOLD_COST), f: inr }
-      ],
-      head: ["Gold", "Per 10 g", "Per 1 g"],
-      rows: [
-        { k: "g999", n: label(I.GOLD999, "GOLD 999 IMP LBMA (AMD)"), s: "", a: g10, b: g10 / 10 },
-        { k: "g999r", n: label(I.GOLD999_RJT, "GOLD 999 IMP LBMA (RAJKOT)"), s: "", a: rate(I.GOLD999_RJT), b: rate(I.GOLD999_RJT) / 10 },
-        { group: "Calculated from Gold 999 (AMD)" },
-        { k: "g995", n: "Gold 995", s: "Bullion grade", a: pur(0.995), b: pur(0.995) / 10 },
-        { k: "g916", n: "Gold 916", s: "22 karat, jewellery", a: pur(0.916), b: pur(0.916) / 10 },
-        { k: "g750", n: "Gold 750", s: "18 karat", a: pur(0.75), b: pur(0.75) / 10 }
-      ],
-      note: "Rates are per 10 grams and per gram before GST and making charges."
-    };
+/* Green if the shown figure went up, red if it went down. */
+function cls(key, val, text) {
+  if (!isFinite(val)) return "";
+  var m = memory[key];
+  if (!m) { memory[key] = { val: val, text: text, dir: "", at: 0 }; return ""; }
+  if (m.text !== text) {
+    m.dir = val > m.val ? " up" : " down";
+    m.at = Date.now();
+    m.val = val;
+    m.text = text;
   }
-  if (tab === "silver") {
-    return {
-      summary: [
-        { k: "xag", h: "Silver ($)", v: rate(I.XAG), f: usd },
-        { k: "fx", h: "INR", v: rate(I.SFX), f: fx3, still: true },
-        { k: "sc", h: "Silver cost", v: rate(I.SILVER_COST), f: inr }
-      ],
-      head: ["Silver", "Per 1 kg", "Per 10 g"],
-      rows: [
-        { k: "s30", n: label(I.SILVER_30, "SILVER (AMD) PETI 30Kg"), s: "", a: rate(I.SILVER_30), b: rate(I.SILVER_30) / 100 },
-        { k: "s5", n: label(I.SILVER_5, "SILVER (AMD) PETI CUTTING (5KG)"), s: "", a: rate(I.SILVER_5), b: rate(I.SILVER_5) / 100 }
-      ],
-      note: "Rates are per kilogram. The per 10 g column is calculated from the per kilogram rate."
-    };
-  }
-  return {
-    summary: [
-      { k: "cx", h: "Gold ($)", v: rate(I.C_XAU), f: usd },
-      { k: "cs", h: "Silver ($)", v: rate(I.C_XAG), f: usd },
-      { k: "cf", h: "INR (₹)", v: rate(I.C_FX), f: fx3, still: true }
-    ],
-    head: ["", "", ""],
-    rows: [],
-    note: "Live metal rates are shown above. Please ask at the shop for coin prices."
-  };
+  return Date.now() - m.at < CFG.FLASH_MS ? m.dir : "";
 }
 
-function cls(key, val) {
-  var old = prev[key];
-  prev[key] = val;
-  if (!isFinite(val) || old === undefined || !isFinite(old) || Math.round(old) === Math.round(val)) return "";
-  return val > old ? " up" : " down";
+/* ---------- Table ---------- */
+function rows() {
+  var I = CFG.ID;
+  var g999 = rate(I.GOLD999);
+  function pur(p) { return g999 * p / 0.999; }
+  return [
+    { group: "Market" },
+    { k: "xau", n: "Gold ($)", s: "International", v: rate(I.XAU), f: usd },
+    { k: "xag", n: "Silver ($)", s: "International", v: rate(I.XAG), f: usd },
+    { k: "sc", n: "Silver cost", s: "Per 1 kg", v: rate(I.SILVER_COST), f: inr },
+    { group: "Gold, per 10 g" },
+    { k: "g999", n: "Gold 999", s: "IMP LBMA (AMD)", v: g999, f: inr, gram: true },
+    { k: "g916", n: "Gold 916", s: "22 karat, jewellery", v: pur(0.916), f: inr, gram: true },
+    { k: "g750", n: "Gold 750", s: "18 karat", v: pur(0.75), f: inr, gram: true }
+  ];
 }
 
 function render() {
-  var v = view();
-  document.getElementById("summary").innerHTML = v.summary.map(function (c) {
-    var k = "sum-" + tab + c.k;
-    return '<div class="cell"><h2>' + c.h + '</h2><span class="v' + (c.still ? "" : cls(k, c.v)) + '">' + c.f(c.v) + "</span></div>";
-  }).join("");
-
-  var html = "<thead><tr><th>" + v.head[0] + '</th><th class="num">' + v.head[1] + '</th><th class="num">' + v.head[2] + "</th></tr></thead><tbody>";
-  v.rows.forEach(function (r) {
-    if (r.group) { html += '<tr class="group"><td colspan="3">' + r.group + "</td></tr>"; return; }
-    var k = "row-" + r.k;
-    html += '<tr><td class="name">' + r.n + (r.s ? "<small>" + r.s + "</small>" : "") + '</td>' +
-      '<td class="num"><span class="p' + cls(k, r.a) + '">' + inr(r.a) + "</span></td>" +
-      '<td class="num sub">' + (r.b == null ? "" : inr(r.b)) + "</td></tr>";
+  var html = '<thead><tr><th>Item</th><th class="num">Rate</th></tr></thead><tbody>';
+  rows().forEach(function (r) {
+    if (r.group) { html += '<tr class="group"><td colspan="2">' + r.group + "</td></tr>"; return; }
+    var text = r.f(r.v);
+    var gram = r.gram && isFinite(r.v) ? "<small>" + inr(r.v / 10) + " / g</small>" : "";
+    html += '<tr><td class="name">' + r.n + "<small>" + r.s + '</small></td>' +
+      '<td class="num"><span class="p' + cls(r.k, r.v, text) + '">' + text + "</span>" + gram + "</td></tr>";
   });
   document.getElementById("rateTable").innerHTML = html + "</tbody>";
-  document.querySelector(".tablebox").style.display = v.rows.length ? "" : "none";
-  document.getElementById("note").textContent = v.note + " " + "Indicative rates, please confirm at the shop before buying.";
+  renderStatus();
+}
 
-  var st = document.getElementById("status");
-  var age = state.ok[tab] ? Date.now() - state.ok[tab] : Infinity;
-  var mode = age === Infinity ? "sample" : age <= CFG.STALE_AFTER_MS ? "live" : "stale";
-  st.setAttribute("data-mode", mode);
-  var last = state.ok[tab];
+function renderStatus() {
+  // The table is "live" only when BOTH feeds are fresh, so use the older of the two.
+  var last = Math.min(state.ok.gold, state.ok.silver);
+  var mode = !last ? "sample" : Date.now() - last <= CFG.STALE_AFTER_MS ? "live" : "stale";
   var t = last ? new Date(last).toLocaleTimeString("en-IN", { hour: "numeric", minute: "2-digit", second: "2-digit" }) : "";
+  document.getElementById("status").setAttribute("data-mode", mode);
   document.getElementById("statusText").textContent =
     mode === "live" ? "Live rates, updated " + t :
-    mode === "stale" ? "Delayed rates, last update " + t :
-    (state.ok[tab] ? "Rates unavailable." : "Loading rates") + " Trying to reach the live feed.";
+    mode === "stale" ? "Delayed rates, last full update " + t + ". Trying to reach the live feed." :
+    "Loading rates. Trying to reach the live feed.";
 }
 
-/* ---------- Rate Tabs (Gold / Silver / Coins) ---------- */
-function setRateTab(name) {
-  if (["gold", "silver", "coins"].indexOf(name) < 0) name = "gold";
-  tab = name;
-  document.querySelectorAll(".tab").forEach(function (b) {
-    b.setAttribute("aria-selected", b.getAttribute("data-tab") === name ? "true" : "false");
-  });
-  render();
-  if (started) poll();
-}
-document.querySelectorAll(".tab").forEach(function (b) {
-  b.addEventListener("click", function () { setRateTab(b.getAttribute("data-tab")); });
-});
-
-/* ---------- Smooth Scroll & Active Nav Spy ---------- */
+/* ---------- Smooth Scroll & Active Nav ---------- */
 var navLinks = document.querySelectorAll(".nav a");
-var sections = [
-  document.getElementById("rates"),
-  document.getElementById("about"),
-  document.getElementById("contact")
-];
+var sections = ["rates", "about", "contact"].map(function (id) { return document.getElementById(id); });
 
 navLinks.forEach(function (a) {
   a.addEventListener("click", function (e) {
     var href = a.getAttribute("href");
-    if (href && href.startsWith("#")) {
-      var target = document.querySelector(href);
-      if (target) {
-        e.preventDefault();
-        target.scrollIntoView({ behavior: "smooth" });
-        try { history.pushState(null, null, href); } catch (err) {}
-      }
+    var target = document.querySelector(href);
+    if (target) {
+      e.preventDefault();
+      target.scrollIntoView({ behavior: "smooth" });
+      try { history.pushState(null, null, href); } catch (err) {}
     }
   });
 });
@@ -466,70 +399,64 @@ navLinks.forEach(function (a) {
 function updateActiveNav() {
   var scrollPos = window.scrollY + 100;
   var currentId = "rates";
-  sections.forEach(function (sec) {
-    if (sec && sec.offsetTop <= scrollPos) {
-      currentId = sec.id;
-    }
-  });
+  sections.forEach(function (sec) { if (sec && sec.offsetTop <= scrollPos) currentId = sec.id; });
   navLinks.forEach(function (a) {
-    if (a.getAttribute("href") === "#" + currentId) {
-      a.setAttribute("aria-current", "page");
-    } else {
-      a.removeAttribute("aria-current");
-    }
+    if (a.getAttribute("href") === "#" + currentId) a.setAttribute("aria-current", "page");
+    else a.removeAttribute("aria-current");
   });
 }
 window.addEventListener("scroll", updateActiveNav, { passive: true });
 
 /* ---------- Live data ---------- */
 function parseFeed(text) {
-  var rows = {};
+  var out = {};
   String(text).split(/\r?\n/).forEach(function (line) {
     var c = line.split("\t").map(function (x) { return x.trim(); }).filter(function (x) { return x !== ""; });
     // id, name, rate, rate, high, low
     if (c.length < 4 || !/^\d+$/.test(c[0])) return;
-    var v = num(c[3]);
-    if (!isFinite(v)) v = num(c[2]);
-    if (isFinite(v)) rows[c[0]] = { name: c[1].replace(/\s+/g, " "), v: v };
+    var v = parseFloat(c[3]);
+    if (!isFinite(v)) v = parseFloat(c[2]);
+    if (isFinite(v)) out[c[0]] = { v: v };
   });
-  return rows;
+  return out;
 }
-/* Only the feed of the tab that is open is called, and nothing is called while the page is hidden. */
-var timer = null, gen = 0, started = false;
+
+/* Both feeds are called at the same time. Each has its own loop,
+   so a slow answer from one never holds back the other. */
+var timers = {}, gen = 0;
 function loadFeed(key, my) {
-  return fetch(CFG.FEEDS[key], { cache: "no-store" })
+  var ctrl = new AbortController();
+  var timeout = setTimeout(function () { ctrl.abort(); }, 10000);
+  fetch(CFG.FEEDS[key], { cache: "no-store", signal: ctrl.signal })
     .then(function (r) { if (!r.ok) throw new Error("HTTP " + r.status); return r.text(); })
     .then(function (t) {
-      var rows = parseFeed(t);
-      CFG.NEED[key].forEach(function (id) { if (!rows[id]) throw new Error("Row " + id + " missing"); });
-      for (var id in rows) state.rows[id] = rows[id];
+      var got = parseFeed(t);
+      CFG.NEED[key].forEach(function (id) { if (!got[id]) throw new Error("Row " + id + " missing"); });
+      CFG.NEED[key].forEach(function (id) { state.rows[id] = got[id]; });
       state.ok[key] = Date.now();
     })
     .catch(function () { /* keep the last good values; status shows delayed */ })
-    .then(render)
     .then(function () {
-      if (my !== gen || document.hidden) return;
-      timer = setTimeout(function () { if (my === gen) loadFeed(key, my); }, CFG.REFRESH_MS);
+      clearTimeout(timeout);
+      if (my !== gen) return;
+      render();
+      if (!document.hidden) timers[key] = setTimeout(function () { loadFeed(key, my); }, CFG.REFRESH_MS);
     });
 }
 function poll() {
-  clearTimeout(timer);
   gen++;
-  if (document.hidden) return;
-  loadFeed(tab, gen);
+  Object.keys(CFG.FEEDS).forEach(function (key) {
+    clearTimeout(timers[key]);
+    if (!document.hidden) loadFeed(key, gen);
+  });
 }
 document.addEventListener("visibilitychange", poll);
 
-setRateTab("gold");
+render();
 if (location.hash) {
   var initTarget = document.querySelector(location.hash);
-  if (initTarget) {
-    setTimeout(function () {
-      initTarget.scrollIntoView({ behavior: "smooth" });
-    }, 150);
-  }
+  if (initTarget) setTimeout(function () { initTarget.scrollIntoView({ behavior: "smooth" }); }, 150);
 }
 updateActiveNav();
-started = true;
 poll();
 </script>
